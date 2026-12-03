@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- YouTube's embedded player needs to know which site is embedding it -->
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>AfterGlow Radio</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500..700&family=DM+Sans:wght@400;600&display=swap">
+<style>
+  :root { --ink: #150A1C; --ink2: #24112E; --line: #4A2B58; --glow: #FF3D9A; --paper: #FFF3F9; --mist: #D9BFD3; }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--ink); color: var(--paper); font-family: 'DM Sans', Arial, sans-serif; min-height: 100vh; display: flex; justify-content: center; padding: 48px 20px; }
+  main { width: 100%; max-width: 760px; }
+  .eyebrow { color: var(--glow); font-weight: 600; letter-spacing: 3px; text-transform: uppercase; font-size: 14px; }
+  h1 { font-family: 'Fredoka', 'Trebuchet MS', sans-serif; font-weight: 700; font-size: clamp(44px, 10vw, 84px); line-height: 1.05; color: var(--glow); text-shadow: 0 0 18px rgba(255, 61, 154, .7), 0 0 48px rgba(255, 61, 154, .4); margin-top: 6px; }
+  .lede { color: var(--mist); font-size: 18px; margin-top: 10px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
+  .chip { font: inherit; font-weight: 600; font-size: 15px; color: var(--paper); background: var(--ink2); border: 2px solid var(--line); border-radius: 999px; padding: 8px 16px; cursor: pointer; }
+  .chip[aria-pressed="true"] { background: var(--glow); border-color: var(--glow); color: var(--ink); }
+  .chip:focus-visible, .btn:focus-visible { outline: 3px solid var(--paper); outline-offset: 2px; }
+  .player-wrap { margin-top: 24px; aspect-ratio: 16 / 9; background: var(--ink2); border: 2px solid var(--line); border-radius: 18px; overflow: hidden; }
+  .player-wrap iframe, #player { width: 100%; height: 100%; display: block; border: 0; }
+  .now { margin-top: 20px; }
+  .now-label { color: var(--glow); font-weight: 600; letter-spacing: 3px; text-transform: uppercase; font-size: 13px; }
+  h2 { font-family: 'Fredoka', 'Trebuchet MS', sans-serif; font-weight: 600; font-size: 28px; line-height: 1.2; margin-top: 4px; overflow-wrap: anywhere; }
+  .meta { color: var(--mist); font-size: 16px; margin-top: 6px; min-height: 22px; }
+  .meta a { color: var(--paper); }
+  .controls { display: flex; gap: 12px; margin-top: 20px; }
+  .btn { font: inherit; font-weight: 600; font-size: 18px; border-radius: 14px; padding: 14px 26px; cursor: pointer; border: 2px solid var(--glow); background: var(--glow); color: var(--ink); }
+  .btn.ghost { background: transparent; color: var(--paper); border-color: var(--line); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .controls { flex-wrap: wrap; }
+  .btn.on { border-color: var(--glow); color: var(--glow); }
+  .list { margin-top: 36px; }
+  .list-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; }
+  h3 { font-family: 'Fredoka', 'Trebuchet MS', sans-serif; font-weight: 600; font-size: 22px; }
+  .list-head a { color: var(--glow); font-weight: 600; font-size: 16px; }
+  #list { list-style: none; padding: 0; margin-top: 12px; border: 2px solid var(--line); border-radius: 16px; overflow: hidden; }
+  #list li + li { border-top: 1px solid var(--line); }
+  .row { font: inherit; width: 100%; display: flex; align-items: baseline; gap: 14px; text-align: left; padding: 12px 16px; background: transparent; color: var(--paper); border: 0; cursor: pointer; font-size: 16px; }
+  .row:hover { background: var(--ink2); }
+  .row:focus-visible { outline: 3px solid var(--paper); outline-offset: -3px; }
+  .row .num { color: var(--mist); min-width: 44px; font-variant-numeric: tabular-nums; }
+  .row .tt { flex: 1; overflow-wrap: anywhere; }
+  .row .yr { color: var(--mist); font-size: 14px; white-space: nowrap; }
+  .row.played .tt { color: var(--mist); }
+  .row.bad .tt { color: var(--mist); text-decoration: line-through; }
+  .row[aria-current="true"] { background: var(--ink2); }
+  .row[aria-current="true"] .tt { color: var(--glow); font-weight: 600; }
+  #more { margin-top: 14px; font-size: 16px; padding: 10px 20px; }
+  .error { margin-top: 18px; padding: 14px 16px; border-radius: 12px; background: var(--ink2); border: 2px solid var(--glow); color: var(--paper); font-size: 16px; line-height: 1.4; }
+</style>
+</head>
+<body>
+<main>
+  <p class="eyebrow">Glowmade · #jukebox</p>
+  <h1>AfterGlow Radio</h1>
+  <p class="lede" id="count">Loading the archive…</p>
+ 
+  <div class="chips" id="chips" role="group" aria-label="Choose a station"></div>
+ 
+  <div class="player-wrap"><div id="player"></div></div>
+ 
+  <div class="now" aria-live="polite">
+    <p class="now-label" id="nowLabel">Ready when you are</p>
+    <h2 id="nowTitle">A random song from the #jukebox archive</h2>
+    <p class="meta" id="nowMeta"></p>
+  </div>
+ 
+  <div class="controls">
+    <button class="btn" id="play" disabled>Start the radio</button>
+    <button class="btn ghost" id="prev" disabled>Previous</button>
+    <button class="btn ghost" id="pause" disabled>Pause</button>
+    <button class="btn ghost" id="next" disabled>Next</button>
+    <button class="btn ghost on" id="shuffle" aria-pressed="true">Shuffle: on</button>
+  </div>
+ 
+  <p class="error" id="error" role="alert" hidden></p>
+ 
+  <section class="list" aria-label="Songs on this station">
+    <div class="list-head">
+      <h3 id="listTitle">Coming up</h3>
+      <a id="playlistLink" target="_blank" rel="noopener" hidden>Open this playlist on YouTube</a>
+    </div>
+    <ol id="list"></ol>
+    <button class="btn ghost" id="more" hidden>Show more</button>
+  </section>
+</main>
+ 
+<script>
+  // Every track is { v: YouTube video id, t: title, g: station (year group), r: reactions }.
+  // `order` is the play order of the current station and `index` is the song playing now.
+  const state = { all: [], pool: [], order: [], index: -1, playlists: {}, player: null, playerReady: false,
+                  started: false, playing: false, fails: 0, dir: 1, station: 'all', shuffle: true, shown: 40 };
+  const $ = (id) => document.getElementById(id);
+ 
+  function shuffle(list) {
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+    return list;
+  }
+ 
+  function poolFor(station) {
+    if (station === 'all') return state.all;
+    if (station === 'top') return [...state.all].sort((a, b) => b.r - a.r).slice(0, 100);
+    return state.all.filter((t) => t.g === station);
+  }
+ 
+  // Shuffle on: random order. Shuffle off: newest share first (the file is oldest first),
+  // or most reactions first on the Top 100. `keep` stays the current song when the order changes.
+  function buildOrder(keep) {
+    if (state.shuffle) {
+      state.order = shuffle(state.pool.filter((t) => t !== keep));
+      if (keep) state.order.unshift(keep);
+      state.index = keep ? 0 : -1;
+    } else {
+      state.order = state.station === 'top' ? [...state.pool] : [...state.pool].reverse();
+      state.index = keep ? state.order.indexOf(keep) : -1;
+    }
+    state.shown = 40;
+  }
+ 
+  function renderChips() {
+    const groups = [...new Set(state.all.map((t) => t.g))].sort().reverse();
+    const stations = [['all', 'Everything'], ['top', 'Top 100'], ...groups.map((g) => [g, g])];
+    $('chips').replaceChildren(...stations.map(([id, label]) => {
+      const b = document.createElement('button');
+      b.className = 'chip';
+      b.textContent = label;
+      b.setAttribute('aria-pressed', String(id === state.station));
+      b.addEventListener('click', () => setStation(id));
+      return b;
+    }));
+  }
+ 
+  function span(className, text) {
+    const el = document.createElement('span');
+    el.className = className;
+    el.textContent = text;
+    return el;
+  }
+ 
+  // The list shows a couple of songs already played, the current one, and what comes next.
+  function renderList() {
+    const current = state.index;
+    const first = Math.max(0, current - 2);
+    const last = Math.min(state.order.length, Math.max(current, 0) + state.shown);
+    const items = [];
+    for (let i = first; i < last; i++) {
+      const track = state.order[i];
+      const row = document.createElement('button');
+      row.className = 'row' + (i < current ? ' played' : '') + (track.bad ? ' bad' : '');
+      if (i === current) row.setAttribute('aria-current', 'true');
+      row.append(span('num', String(i + 1)), span('tt', track.t + (track.bad ? ' (unavailable)' : '')), span('yr', track.g));
+      row.addEventListener('click', () => { state.dir = 1; play(i); });
+      const li = document.createElement('li');
+      li.append(row);
+      items.push(li);
+    }
+    $('list').replaceChildren(...items);
+    $('more').hidden = last >= state.order.length;
+    const total = state.order.length.toLocaleString('en');
+    $('listTitle').textContent = current < 0 ? 'Coming up' : 'Song ' + (current + 1).toLocaleString('en') + ' of ' + total;
+  }
+ 
+  function setStation(station) {
+    state.station = station;
+    state.pool = poolFor(station);
+    buildOrder(null);
+    renderChips();
+    $('count').textContent = state.pool.length.toLocaleString('en') + ' songs on this station.';
+    const url = state.playlists[station];
+    const link = $('playlistLink');
+    link.hidden = !(url && url.startsWith('https://www.youtube.com/'));
+    if (!link.hidden) {
+      link.href = url;
+      link.textContent = 'Open the ' + (station === 'top' ? 'Top 100' : station) + ' playlist on YouTube';
+    }
+    if (state.started) play(0); else renderList();
+  }
+ 
+  function showError(message) {
+    $('error').textContent = message;
+    $('error').hidden = false;
+  }
+ 
+  function refreshButtons() {
+    const canPlay = state.playerReady && state.all.length > 0;
+    $('play').disabled = !canPlay;
+    $('play').hidden = state.started;
+    $('prev').disabled = !state.started || state.index <= 0;
+    $('next').disabled = !state.started;
+    $('pause').disabled = !state.started;
+    $('pause').textContent = state.playing || !state.started ? 'Pause' : 'Resume';
+  }
+ 
+  function play(i) {
+    if (!state.order.length || !state.playerReady) return;
+    if (i >= state.order.length) {          // end of the station: start over (reshuffled when shuffle is on)
+      if (state.shuffle) buildOrder(null);
+      i = 0;
+    }
+    if (i < 0) i = 0;
+    state.index = i;
+    state.started = true;
+    const track = state.order[i];
+    $('nowLabel').textContent = 'Now playing';
+    $('nowTitle').textContent = track.t;
+    const link = document.createElement('a');
+    link.href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(track.v);
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.textContent = 'Open on YouTube';
+    $('nowMeta').replaceChildren('First shared in ' + track.g + ' · ', link);
+    state.player.loadVideoById(track.v);
+    renderList();
+    refreshButtons();
+  }
+ 
+  function next() { state.dir = 1; play(state.index + 1); }
+  function previous() { state.dir = -1; play(state.index - 1); }
+ 
+  function onPlayerError(event) {
+    if (event.data === 153) {
+      showError('YouTube refused to load the player (error 153). Open this page from a web address, such as http://localhost:8000 or the published site, not by double-clicking the file.');
+      return;
+    }
+    const track = state.order[state.index];
+    if (track) track.bad = true;            // removed, private or not embeddable
+    state.fails += 1;
+    if (state.fails >= 6) {
+      showError('Six songs in a row could not be played. Check your connection, then press Next to try again.');
+      state.fails = 0;
+      renderList();
+      return;
+    }
+    if (state.dir < 0 && state.index === 0) state.dir = 1;
+    play(state.index + state.dir);         // quietly move on, in the direction the listener was going
+  }
+ 
+  // Called by the YouTube script once it has loaded
+  function onYouTubeIframeAPIReady() {
+    state.player = new YT.Player('player', {
+      width: '100%',
+      height: '100%',
+      playerVars: { playsinline: 1, rel: 0, origin: location.origin },
+      events: {
+        onReady: () => { state.playerReady = true; refreshButtons(); },
+        onStateChange: (event) => {
+          if (event.data === YT.PlayerState.PLAYING) { state.playing = true; state.fails = 0; $('error').hidden = true; }
+          if (event.data === YT.PlayerState.PAUSED) state.playing = false;
+          if (event.data === YT.PlayerState.ENDED) { state.playing = false; next(); }
+          refreshButtons();
+        },
+        onError: onPlayerError,
+      },
+    });
+  }
+ 
+  $('play').addEventListener('click', () => { state.dir = 1; play(0); });
+  $('next').addEventListener('click', () => { $('error').hidden = true; next(); });
+  $('prev').addEventListener('click', () => { $('error').hidden = true; previous(); });
+  $('pause').addEventListener('click', () => { if (state.playing) state.player.pauseVideo(); else state.player.playVideo(); });
+  $('more').addEventListener('click', () => { state.shown += 100; renderList(); });
+  $('shuffle').addEventListener('click', () => {
+    state.shuffle = !state.shuffle;
+    $('shuffle').setAttribute('aria-pressed', String(state.shuffle));
+    $('shuffle').classList.toggle('on', state.shuffle);
+    $('shuffle').textContent = 'Shuffle: ' + (state.shuffle ? 'on' : 'off');
+    buildOrder(state.started ? state.order[state.index] : null);   // the song playing now keeps playing
+    renderList();
+    refreshButtons();
+  });
+ 
+  fetch('tracks.json')
+    .then((response) => { if (!response.ok) throw new Error(response.status); return response.json(); })
+    .then((data) => { state.all = data.tracks; state.playlists = data.playlists || {}; setStation('all'); refreshButtons(); })
+    .catch(() => {
+      $('count').textContent = '';
+      showError('Could not load tracks.json. It has to sit next to this page, and the page has to be opened from a web address (http://localhost:8000 or the published site).');
+    });
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>
+ 
