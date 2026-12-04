@@ -17,6 +17,8 @@
   .lede { color: var(--mist); font-size: 18px; margin-top: 10px; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
   .chip { font: inherit; font-weight: 600; font-size: 15px; color: var(--paper); background: var(--ink2); border: 2px solid var(--line); border-radius: 999px; padding: 8px 16px; cursor: pointer; }
+  .chips.genres { margin-top: 10px; }
+  .chips.genres .chip { font-size: 14px; padding: 6px 14px; }
   .chip[aria-pressed="true"] { background: var(--glow); border-color: var(--glow); color: var(--ink); }
   .chip:focus-visible, .btn:focus-visible { outline: 3px solid var(--paper); outline-offset: 2px; }
   .player-wrap { margin-top: 24px; aspect-ratio: 16 / 9; background: var(--ink2); border: 2px solid var(--line); border-radius: 18px; overflow: hidden; }
@@ -49,6 +51,10 @@
   .row[aria-current="true"] { background: var(--ink2); }
   .row[aria-current="true"] .tt { color: var(--glow); font-weight: 600; }
   #more { margin-top: 14px; font-size: 16px; padding: 10px 20px; }
+  .yt { margin-top: 28px; padding: 20px; background: var(--ink2); border: 2px solid var(--line); border-radius: 16px; }
+  .yt p { color: var(--mist); font-size: 16px; line-height: 1.4; margin-top: 6px; }
+  .yt-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .yt-links .btn { display: inline-block; text-decoration: none; font-size: 16px; padding: 10px 18px; }
   .error { margin-top: 18px; padding: 14px 16px; border-radius: 12px; background: var(--ink2); border: 2px solid var(--glow); color: var(--paper); font-size: 16px; line-height: 1.4; }
 </style>
 </head>
@@ -58,7 +64,8 @@
   <h1>AfterGlow Radio</h1>
   <p class="lede" id="count">Loading the archive…</p>
  
-  <div class="chips" id="chips" role="group" aria-label="Choose a station"></div>
+  <div class="chips" id="chips" role="group" aria-label="Stations by year"></div>
+  <div class="chips genres" id="genreChips" role="group" aria-label="Stations by genre"></div>
  
   <div class="player-wrap"><div id="player"></div></div>
  
@@ -78,6 +85,12 @@
  
   <p class="error" id="error" role="alert" hidden></p>
  
+  <section class="yt" id="yt" aria-label="YouTube playlists" hidden>
+    <h3>Prefer YouTube?</h3>
+    <p>The same songs live in YouTube playlists, one per year. They are still filling up, from the newest songs back, so the older years arrive over the coming weeks. The radio already plays everything listed here.</p>
+    <div class="yt-links" id="ytLinks"></div>
+  </section>
+ 
   <section class="list" aria-label="Songs on this station">
     <div class="list-head">
       <h3 id="listTitle">Coming up</h3>
@@ -89,7 +102,8 @@
 </main>
  
 <script>
-  // Every track is { v: YouTube video id, t: title, g: station (year group), r: reactions }.
+  // Every track is { v: YouTube video id, t: title, g: year group, r: reactions, k: [genres] }.
+  // A station is 'all', 'top', a year group such as '2025', or a genre written as 'genre:Pop'.
   // `order` is the play order of the current station and `index` is the song playing now.
   const state = { all: [], pool: [], order: [], index: -1, playlists: {}, player: null, playerReady: false,
                   started: false, playing: false, fails: 0, dir: 1, station: 'all', shuffle: true, shown: 40 };
@@ -106,6 +120,7 @@
   function poolFor(station) {
     if (station === 'all') return state.all;
     if (station === 'top') return [...state.all].sort((a, b) => b.r - a.r).slice(0, 100);
+    if (station.startsWith('genre:')) return state.all.filter((t) => (t.k || []).includes(station.slice(6)));
     return state.all.filter((t) => t.g === station);
   }
  
@@ -126,14 +141,20 @@
   function renderChips() {
     const groups = [...new Set(state.all.map((t) => t.g))].sort().reverse();
     const stations = [['all', 'Everything'], ['top', 'Top 100'], ...groups.map((g) => [g, g])];
-    $('chips').replaceChildren(...stations.map(([id, label]) => {
+    const chip = ([id, label]) => {
       const b = document.createElement('button');
       b.className = 'chip';
       b.textContent = label;
       b.setAttribute('aria-pressed', String(id === state.station));
       b.addEventListener('click', () => setStation(id));
       return b;
-    }));
+    };
+    $('chips').replaceChildren(...stations.map(chip));
+    // genres, biggest first
+    const sizes = new Map();
+    for (const t of state.all) for (const k of t.k || []) sizes.set(k, (sizes.get(k) || 0) + 1);
+    const genres = [...sizes].sort((a, b) => b[1] - a[1]).map(([k]) => ['genre:' + k, k]);
+    $('genreChips').replaceChildren(...genres.map(chip));
   }
  
   function span(className, text) {
@@ -180,6 +201,24 @@
       link.textContent = 'Open the ' + (station === 'top' ? 'Top 100' : station) + ' playlist on YouTube';
     }
     if (state.started) play(0); else renderList();
+  }
+ 
+  // One button per YouTube playlist that exists, newest year first. The list comes from tracks.json.
+  function renderPlaylists() {
+    const links = Object.entries(state.playlists)
+      .filter(([, url]) => typeof url === 'string' && url.startsWith('https://www.youtube.com/'))
+      .sort((a, b) => (a[0] === 'top') - (b[0] === 'top') || b[0].localeCompare(a[0]))
+      .map(([group, url]) => {
+        const a = document.createElement('a');
+        a.className = 'btn ghost';
+        a.href = url;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.textContent = group === 'top' ? 'Top 100 on YouTube' : 'AfterGlow ' + group + ' on YouTube';
+        return a;
+      });
+    $('ytLinks').replaceChildren(...links);
+    $('yt').hidden = links.length === 0;
   }
  
   function showError(message) {
@@ -277,7 +316,7 @@
  
   fetch('tracks.json')
     .then((response) => { if (!response.ok) throw new Error(response.status); return response.json(); })
-    .then((data) => { state.all = data.tracks; state.playlists = data.playlists || {}; setStation('all'); refreshButtons(); })
+    .then((data) => { state.all = data.tracks; state.playlists = data.playlists || {}; renderPlaylists(); setStation('all'); refreshButtons(); })
     .catch(() => {
       $('count').textContent = '';
       showError('Could not load tracks.json. It has to sit next to this page, and the page has to be opened from a web address (http://localhost:8000 or the published site).');
